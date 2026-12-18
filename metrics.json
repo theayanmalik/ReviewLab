@@ -1,0 +1,48 @@
+{
+  "seed": 42,
+  "split": [
+    1005,
+    252,
+    540
+  ],
+  "temperature": 0.7182913521083689,
+  "calibration_nll": [
+    0.10947081881354902,
+    0.09855474926528189
+  ],
+  "scenarios": {
+    "Clean": {
+      "errors": 17,
+      "reviewed": 108,
+      "baseline": 17,
+      "hybrid": 16,
+      "extra_interval": [
+        -3.0249999999999986,
+        0.0
+      ],
+      "support_only": 15
+    },
+    "Mild": {
+      "errors": 98,
+      "reviewed": 108,
+      "baseline": 56,
+      "hybrid": 87,
+      "extra_interval": [
+        20.0,
+        39.0
+      ],
+      "support_only": 87
+    },
+    "Severe": {
+      "errors": 311,
+      "reviewed": 108,
+      "baseline": 79,
+      "hybrid": 95,
+      "extra_interval": [
+        8.0,
+        26.0
+      ],
+      "support_only": 107
+    }
+  }
+}

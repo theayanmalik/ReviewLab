@@ -1,0 +1,103 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ReviewLab · Digit inspection</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f5ef;color:#192c2a;font:15px system-ui}header{background:#132d2a;color:white}
+main,nav{width:min(1100px,92%);margin:auto}nav,.row,.tabs,.key{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+nav{height:66px}strong{font-size:21px;letter-spacing:-1px}i{color:#c7ff70;font-style:normal}small,label,.tag{font:12px monospace;letter-spacing:.6px;text-transform:uppercase}
+h1{font-size:clamp(30px,4vw,46px);letter-spacing:-2px;margin:32px 0 4px}p{color:#536662;line-height:1.55;margin:6px 0 18px}
+article,.controls{background:white;border:1px solid #dce1da;border-radius:14px;padding:21px}button,select{font:inherit;cursor:pointer;border:1px solid #ccd6d1;padding:9px 13px;border-radius:8px;background:white;color:inherit}
+button:hover,button.on,.primary{background:#163b35;color:white}input{accent-color:#187761;width:160px;vertical-align:middle}.tabs{gap:5px}.controls{margin:23px 0 14px}
+.grid{display:grid;grid-template-columns:1.55fr 1fr;gap:14px}h2{font-size:19px;margin:0;letter-spacing:-.5px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:14px 0}.stats b{display:block;font-size:34px;letter-spacing:-1px;margin-top:6px}
+.stats article:first-child{background:#d7f5ab}.key{font-size:13px;justify-content:flex-start;margin:14px 0}svg{display:block;width:100%}
+#digit{width:122px;image-rendering:pixelated;border-radius:9px}#choices{display:grid;grid-template-columns:repeat(5,1fr);gap:5px;margin:12px 0}
+#result{min-height:24px;font-size:14px;font-weight:600}.muted{color:#64716e}footer{margin:20px 0 38px;font-size:13px}
+#warning{background:#ffe0c7;padding:12px;border-radius:8px;margin:10px 0}
+@media(max-width:800px){.grid{grid-template-columns:1fr}.stats article{padding:10px}.stats b{font-size:23px}small,label{font-size:10px}nav small{letter-spacing:0}article{padding:15px}}
+</style>
+<header><nav><strong><i>▧</i> ReviewLab</strong><small>ReviewLab &nbsp; / &nbsp; ML evaluation</small></nav></header>
+<main><h1>Which digits need a second look?</h1>
+<p>Replay 540 held-out scans. Change the alignment and see how many wrong predictions a reviewer could catch.</p>
+<div class="controls row"><div class="tabs" id="scenario"><button>Clean</button><button>Mild</button><button>Severe</button></div>
+<label>Review budget <input id="budget" type="range" min="5" max="50" value="20" step="5"> <b id="amount"></b></label>
+<select id="policy" aria-label="Ranking policy"><option value="support">Neighbour support</option><option value="conf">Confidence</option><option value="hybrid">Hybrid</option></select></div>
+<div id="warning" hidden>Severe shift breaks the classifier. Pause automation and inspect the scanning pipeline.</div>
+<div class="stats" id="stats"></div>
+<div class="grid"><article><div class="row"><h2>Errors sent to review</h2><small id="condition"></small></div>
+<div class="key" id="legend"></div><svg id="chart" viewBox="0 0 550 235" role="img" aria-label="Number of errors caught as review budget increases"></svg>
+<p id="summary"></p><small>Horizontal axis · percentage reviewed</small></article>
+<article><div class="row"><h2>Review queue</h2><small id="counter"></small></div><p>Choose the digit before revealing the label.</p>
+<div class="row"><canvas id="digit" width="8" height="8" aria-label="Handwritten digit"></canvas><div id="details"></div></div>
+<div id="choices"></div><div id="result" aria-live="polite"></div><div class="row"><button id="prev">←</button><button id="save">Export CSV</button><button class="primary" id="next">Next →</button></div></article></div>
+<footer><p>Offline benchmark · UCI Optical Recognition of Handwritten Digits via scikit-learn · Seed 42. Error counts use known labels. Your decisions stay in this tab until exported.</p></footer></main>
+<script>
+const data=/*DATA*/null;
+const $=id=>document.getElementById(id), answers=new Map();
+let mode='Mild',pos=0,queue=[];
+const methods={support:['Neighbour support','#087562'],conf:['Confidence','#c15427'],hybrid:['Hybrid','#7853be']};
+function rank(rows,key){
+ const score=x=>key==='hybrid'?x.risk:-x[key];
+ return [...rows].sort((a,b)=>score(b)-score(a));
+}
+const wrong=x=>x.pred!==x.actual;
+function render(){
+ pos=0;
+ for(let b of $('scenario').children)b.classList.toggle('on',b.textContent===mode);
+ const rows=data[mode], n=rows.length, total=rows.filter(wrong).length, pct=+$('budget').value,
+ limit=Math.floor(n*pct/100), key=$('policy').value;
+ queue=rank(rows,key).slice(0,limit);
+ const hit=queue.filter(wrong).length,left=total-hit;
+ $('amount').textContent=pct+'%';
+ $('condition').textContent=({Clean:0,Mild:0.5,Severe:1}[mode])+' px shift';
+ $('warning').hidden=mode!=='Severe';
+ $('stats').innerHTML=[['Errors flagged',hit+' / '+total],['Scans to review',limit+' / '+n],['Auto-accepted error rate',(100*left/(n-limit)).toFixed(1)+'%']].map(([a,b])=>'<article><small>'+a+'</small><b>'+b+'</b></article>').join('');
+ let svg='',legend='',base;
+ const X=p=>40+9.6*p,Y=v=>202-184*v/total;
+ for(let v of [0,Math.round(total/2),total])svg+='<path stroke="#dce1da" d="M40 '+Y(v)+'h480"/><text x="5" y="'+(Y(v)+4)+'">'+v+'</text>';
+ for(let p=0;p<=50;p+=10)svg+='<text x="'+X(p)+'" y="226" text-anchor="middle">'+p+'%</text>';
+ svg+='<path stroke="#82938e" stroke-dasharray="4 4" d="M'+X(pct)+' 10V202"/>';
+ for(let [k,[name,color]] of Object.entries(methods)){
+  let line='',count=0,ordered=rank(rows,k);
+  for(let i=0;i<=n/2;i++){
+   if(i&&wrong(ordered[i-1]))count++;
+   line+=(i?'L':'M')+X(i*100/n)+' '+Y(count);
+   if(i===limit){
+    if(k==='conf')base=count;
+    legend+='<span style="color:'+color+'">'+name+' <b>'+count+'</b></span>';
+    svg+='<circle cx="'+X(pct)+'" cy="'+Y(count)+'" r="5" fill="'+color+'"/>';
+   }
+  }
+  svg+='<path d="'+line+'" stroke="'+color+'" stroke-width="'+(k===key?3:1.7)+'" fill="none" '+(k===key?'':'stroke-dasharray="5 3"')+'/>';
+ }
+ $('chart').innerHTML='<g font-size="13" fill="#596964">'+svg+'</g>';
+ $('legend').innerHTML=legend;
+ $('summary').textContent=left+' errors remain in '+(n-limit)+' auto-accepted scans. '+(key==='conf'?'Confidence is the comparison baseline.':methods[key][0]+' flags '+Math.abs(hit-base)+(hit>=base?' more':' fewer')+' errors than confidence alone.');
+ show();
+}
+function show(){
+ const x=queue[pos],ctx=$('digit').getContext('2d'),id=mode+'-'+x.id;
+ x.pixels.forEach((v,i)=>{ctx.fillStyle='rgb('+[v,v,v].join(',')+')';ctx.fillRect(i%8,Math.floor(i/8),1,1)});
+ $('counter').textContent=(pos+1)+' / '+queue.length;
+ $('details').innerHTML='<small>Scan #'+x.id+'</small><p>Prediction <b>'+x.pred+'</b><br>Confidence '+(100*x.conf).toFixed(1)+'%<br>Neighbour vote '+x.vote+'</p>';
+ const a=answers.get(id);
+ $('result').textContent=a?'Label '+x.actual+' · '+(a.choice===x.actual?'Correct':'You chose '+a.choice):'';
+ $('choices').replaceChildren();
+ for(let i=0;i<10;i++){
+  let b=document.createElement('button');b.textContent=i;b.disabled=!!a;
+  if(a&&i===a.choice)b.className='on';
+  b.onclick=()=>{answers.set(id,{mode,id:x.id,pred:x.pred,choice:i,label:x.actual});show()};
+  $('choices').append(b);
+ }
+ $('save').disabled=!answers.size;
+}
+$('scenario').onclick=e=>{if(e.target.tagName==='BUTTON'){mode=e.target.textContent;render()}};
+$('budget').oninput=$('policy').onchange=render;
+$('next').onclick=()=>{pos=(pos+1)%queue.length;show()};
+$('prev').onclick=()=>{pos=(pos+queue.length-1)%queue.length;show()};
+$('save').onclick=()=>{
+ const a=document.createElement('a');
+ a.href=URL.createObjectURL(new Blob([['scenario,id,prediction,reviewer,truth',...[...answers.values()].map(v=>Object.values(v).join(','))].join('\n')],{type:'text/csv'}));
+ a.download='reviews.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+};
+render();
+</script></html>
